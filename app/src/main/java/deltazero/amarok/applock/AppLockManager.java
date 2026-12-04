@@ -1,0 +1,205 @@
+package deltazero.amarok.applock;
+
+import android.app.AppOpsManager;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+import android.os.Process;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.util.Log;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import deltazero.amarok.PrefMgr;
+
+/**
+ * Coordinates Amarok's system-wide AppLock state, temporary unlock leases, relock policies,
+ * and power-aware monitoring lifecycle.
+ */
+public final class AppLockManager {
+    private static final String TAG = "AppLockManager";
+
+    private static final ConcurrentHashMap<String, Long> unlockedUntilMap = new ConcurrentHashMap<>();
+    private static final AtomicBoolean screenInteractive = new AtomicBoolean(true);
+    private static volatile String activeUnlockedForegroundPkg = null;
+    private static volatile String pendingPromptPkg = null;
+
+    private AppLockManager() {}
+
+    public static boolean isScreenInteractive() {
+        return screenInteractive.get();
+    }
+
+    public static boolean isMonitoringRequired() {
+        return PrefMgr.initialized
+                && PrefMgr.isAppLockEnabled()
+                && !PrefMgr.getLockedApps().isEmpty();
+    }
+
+    public static boolean hasUsageStatsPermission(@NonNull Context context) {
+        AppOpsManager appOps = (AppOpsManager) context.getSystemService(Context.APP_OPS_SERVICE);
+        if (appOps == null) return false;
+        int mode;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            mode = appOps.unsafeCheckOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.getPackageName());
+        } else {
+            // noinspection deprecation
+            mode = appOps.checkOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.getPackageName());
+        }
+        return mode == AppOpsManager.MODE_ALLOWED;
+    }
+
+    public static boolean hasOverlayPermission(@NonNull Context context) {
+        return Settings.canDrawOverlays(context);
+    }
+
+    public static void syncMonitorService(@NonNull Context context) {
+        Context appCtx = context.getApplicationContext();
+        Intent serviceIntent = new Intent(appCtx, AppLockMonitorService.class);
+        if (isMonitoringRequired() && hasUsageStatsPermission(appCtx)) {
+            try {
+                appCtx.startForegroundService(serviceIntent);
+            } catch (Exception e) {
+                Log.w(TAG, "Unable to start AppLockMonitorService", e);
+            }
+        } else {
+            try {
+                appCtx.stopService(serviceIntent);
+            } catch (Exception ignored) {}
+        }
+    }
+
+    public static void onScreenOff(@NonNull Context context) {
+        screenInteractive.set(false);
+        // Clear all unlock leases whenever screen turns off
+        clearAllUnlocks();
+    }
+
+    public static void onScreenOn(@NonNull Context context) {
+        screenInteractive.set(true);
+        if (isMonitoringRequired()) {
+            syncMonitorService(context);
+        }
+    }
+
+    public static void markPackageUnlocked(@NonNull String packageName) {
+        markPackageUnlocked(packageName, SystemClock.elapsedRealtime(), PrefMgr.getAppLockRelockMode());
+    }
+
+    public static void markPackageUnlocked(@NonNull String packageName, long nowElapsedMs, int relockMode) {
+        pendingPromptPkg = null;
+        activeUnlockedForegroundPkg = packageName;
+        long expiry;
+        if (relockMode == PrefMgr.APPLOCK_RELOCK_SCREEN_OFF) {
+            expiry = Long.MAX_VALUE;
+        } else if (relockMode == PrefMgr.APPLOCK_RELOCK_IMMEDIATE) {
+            expiry = nowElapsedMs; // Valid only while package stays continuously in foreground
+        } else {
+            expiry = nowElapsedMs + (relockMode * 1000L);
+        }
+        unlockedUntilMap.put(packageName, expiry);
+    }
+
+    public static void clearAllUnlocks() {
+        unlockedUntilMap.clear();
+        activeUnlockedForegroundPkg = null;
+        pendingPromptPkg = null;
+    }
+
+    public static void clearPendingPrompt(@Nullable String packageName) {
+        if (packageName == null || packageName.equals(pendingPromptPkg)) {
+            pendingPromptPkg = null;
+        }
+    }
+
+    /**
+     * Evaluates whether switching to {@code foregroundPackage} should trigger the AppLock prompt.
+     */
+    public static boolean evaluateForegroundPackage(
+            @NonNull String selfPackage,
+            @Nullable String foregroundPackage,
+            @NonNull Set<String> lockedPackages,
+            int relockMode,
+            long nowElapsedMs
+    ) {
+        if (foregroundPackage == null || foregroundPackage.isEmpty()) return false;
+        if (foregroundPackage.equals(selfPackage)) return false;
+        if ("com.android.systemui".equals(foregroundPackage)) return false;
+
+        // If user left a previously unlocked package under IMMEDIATE mode, immediately expire its lease
+        String prev = activeUnlockedForegroundPkg;
+        if (prev != null && !prev.equals(foregroundPackage)) {
+            if (relockMode == PrefMgr.APPLOCK_RELOCK_IMMEDIATE) {
+                unlockedUntilMap.remove(prev);
+            }
+            activeUnlockedForegroundPkg = null;
+        }
+
+        if (!lockedPackages.contains(foregroundPackage)) {
+            pendingPromptPkg = null;
+            return false;
+        }
+
+        if (foregroundPackage.equals(pendingPromptPkg)) {
+            return false;
+        }
+
+        Long unlockedUntil = unlockedUntilMap.get(foregroundPackage);
+        if (unlockedUntil != null) {
+            if (relockMode == PrefMgr.APPLOCK_RELOCK_IMMEDIATE) {
+                if (foregroundPackage.equals(activeUnlockedForegroundPkg)) {
+                    return false;
+                }
+                unlockedUntilMap.remove(foregroundPackage);
+            } else if (nowElapsedMs <= unlockedUntil) {
+                activeUnlockedForegroundPkg = foregroundPackage;
+                return false;
+            } else {
+                unlockedUntilMap.remove(foregroundPackage);
+            }
+        }
+
+        pendingPromptPkg = foregroundPackage;
+        return true;
+    }
+
+    public static void handleForegroundPackageDetected(@NonNull Context context, @Nullable String foregroundPkg) {
+        if (!isMonitoringRequired() || !screenInteractive.get()) return;
+        boolean shouldLock = evaluateForegroundPackage(
+                context.getPackageName(),
+                foregroundPkg,
+                PrefMgr.getLockedApps(),
+                PrefMgr.getAppLockRelockMode(),
+                SystemClock.elapsedRealtime()
+        );
+        if (shouldLock && foregroundPkg != null) {
+            launchLockPrompt(context, foregroundPkg);
+        }
+    }
+
+    public static void launchLockPrompt(@NonNull Context context, @NonNull String targetPackage) {
+        Intent intent = new Intent(context, AppLockPromptActivity.class);
+        intent.putExtra(AppLockPromptActivity.EXTRA_TARGET_PACKAGE, targetPackage);
+        intent.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+                        | Intent.FLAG_ACTIVITY_NO_ANIMATION
+        );
+        try {
+            context.startActivity(intent);
+        } catch (Exception e) {
+            Log.w(TAG, "Failed launching AppLockPromptActivity for " + targetPackage, e);
+            clearPendingPrompt(targetPackage);
+        }
+    }
+}
