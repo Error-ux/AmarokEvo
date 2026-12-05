@@ -9,8 +9,8 @@ import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.content.ContextCompat;
 
 import com.google.android.material.color.DynamicColors;
-import com.rosan.dhizuku.api.Dhizuku;
 
+import deltazero.amarok.apphider.DhizukuAppHider;
 import deltazero.amarok.applock.AppLockManager;
 import deltazero.amarok.receivers.ScreenStatusReceiver;
 import deltazero.amarok.utils.AppCenterUtil;
@@ -54,7 +54,7 @@ public class AmarokApplication extends Application {
         XHidePrefBridge.init(this);
         QuickHideService.startService(this);
         AppCenterUtil.startAppCenter(this);
-        Dhizuku.init();
+        DhizukuAppHider.initIfInstalled(this);
         Once.initialise(this);
 
         // Initialize SessionManager, AppLock monitor, and async watchdog restore
