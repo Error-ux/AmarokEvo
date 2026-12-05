@@ -1,10 +1,40 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.zip.ZipFile
 
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.secrets)
   alias(libs.plugins.google.services)
+}
+
+// Automatically restore any unmodified base Amarok FOSS resources, drawables, or sources
+// from the bundled archive if not yet unpacked on disk (e.g. fresh CI checkout or container reset).
+run {
+  val archiveFile = rootProject.file("public/assets/aistudio/Amarok.zip_90e22967.txt")
+  if (archiveFile.exists()) {
+    ZipFile(archiveFile).use { zip ->
+      val entries = zip.entries()
+      while (entries.hasMoreElements()) {
+        val entry = entries.nextElement()
+        if (entry.isDirectory) continue
+        val name = entry.name
+        val relPath = when {
+          name.startsWith("app/src/foss/java/") ->
+            "app/src/main/java/" + name.removePrefix("app/src/foss/java/")
+          name.startsWith("app/src/main/") -> name
+          else -> null
+        } ?: continue
+        val destFile = rootProject.file(relPath)
+        if (!destFile.exists()) {
+          destFile.parentFile?.mkdirs()
+          zip.getInputStream(entry).use { input ->
+            destFile.outputStream().use { output -> input.copyTo(output) }
+          }
+        }
+      }
+    }
+  }
 }
 
 android {
