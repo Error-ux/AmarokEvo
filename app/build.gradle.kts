@@ -1,16 +1,22 @@
-import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Base64
 import java.util.zip.ZipFile
 
 plugins {
   alias(libs.plugins.android.application)
-  alias(libs.plugins.google.devtools.ksp)
-  alias(libs.plugins.secrets)
-  alias(libs.plugins.google.services)
 }
 
 // Automatically restore any unmodified base Amarok FOSS resources, drawables, or sources
-// from the bundled archive if not yet unpacked on disk (e.g. fresh CI checkout or container reset).
+// from the bundled archive if not yet unpacked on disk (e.g. fresh CI checkout or container reset),
+// and ensure debug.keystore is decoded from debug.keystore.base64 if needed.
 run {
+  val debugKeystore = rootProject.file("debug.keystore")
+  val debugKeystoreB64 = rootProject.file("debug.keystore.base64")
+  if (!debugKeystore.exists() && debugKeystoreB64.exists()) {
+    runCatching {
+      val cleanB64 = debugKeystoreB64.readText().replace("\\s+".toRegex(), "")
+      debugKeystore.writeBytes(Base64.getDecoder().decode(cleanB64))
+    }
+  }
   val archiveFile = rootProject.file("public/assets/aistudio/Amarok.zip_90e22967.txt")
   if (archiveFile.exists()) {
     ZipFile(archiveFile).use { zip ->
@@ -112,16 +118,6 @@ android {
     }
   }
 }
-
-// Configure the Secrets Gradle Plugin to use .env and .env.example files
-// to match the convention used in Web projects.
-secrets {
-  propertiesFileName = ".env"
-  defaultPropertiesFileName = ".env.example"
-  ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
-}
-
-googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
 configurations.configureEach {
   exclude(group = "androidx.appcompat", module = "appcompat")
