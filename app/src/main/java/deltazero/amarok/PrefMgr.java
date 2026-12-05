@@ -15,8 +15,10 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import deltazero.amarok.apphider.BaseAppHider;
@@ -25,11 +27,15 @@ import deltazero.amarok.apphider.DsmAppHider;
 import deltazero.amarok.apphider.NoneAppHider;
 import deltazero.amarok.apphider.RootAppHider;
 import deltazero.amarok.apphider.ShizukuAppHider;
+import deltazero.amarok.applock.PerAppLockRule;
 import deltazero.amarok.filehider.BaseFileHider;
 import deltazero.amarok.filehider.ChmodFileHider;
 import deltazero.amarok.filehider.NoMediaFileHider;
 import deltazero.amarok.filehider.NoneFileHider;
 import deltazero.amarok.filehider.ObfuscateFileHider;
+import deltazero.amarok.utils.DynamicMasterLock;
+import deltazero.amarok.utils.SecurityUtil;
+import deltazero.amarok.utils.StealthScheduler;
 import deltazero.amarok.utils.UpdateUtil;
 
 /**
@@ -63,6 +69,7 @@ public final class PrefMgr {
     public static final String ENABLE_QUICK_HIDE_SERVICE = "enableQuickHideService";
     public static final String ENABLE_PANIC_BUTTON = "enablePanicButton";
     public static final String AMAROK_PASSWORD = "amarokPassword";
+    public static final String AMAROK_PATTERN_HASH = "amarokPatternHash";
     public static final String ENABLE_AMAROK_BIOMETRIC_AUTH = "enableAmarokBiometricAuth";
     public static final String ENABLE_DYNAMIC_COLOR = "enableDynamicColor";
     public static final String ENABLE_DISGUISE = "enableDisguise";
@@ -91,11 +98,21 @@ public final class PrefMgr {
     public static final String CURRENTLY_HIDDEN_PATHS = "currentlyHiddenPaths";
     public static final String SCHEDULED_RULE_IDS = "scheduledStealthRuleIds";
 
+    // Dynamic Master Lock keys
+    public static final String DYNAMIC_LOCK_ENABLED = "dynamic_lock_enabled";
+    public static final String DYNAMIC_LOCK_ORDER = "dynamic_lock_order";
+    public static final String DYNAMIC_LOCK_OP = "dynamic_lock_op";
+    public static final String DYNAMIC_LOCK_OFFSET = "dynamic_lock_offset";
+
     // AppLock keys
     public static final String APPLOCK_ENABLED = "applock_enabled";
     public static final String APPLOCK_PACKAGES = "applock_packages";
     public static final String APPLOCK_RELOCK_MODE = "applock_relock_mode";
     public static final String APPLOCK_BIOMETRIC = "applock_biometric";
+    public static final String APPLOCK_PER_APP_RULES = "applock_per_app_rules";
+
+    // Calendar disguise local agenda storage
+    public static final String CALENDAR_EVENTS_JSON = "calendar_events_json";
 
     public static final int APPLOCK_RELOCK_IMMEDIATE = 0;
     public static final int APPLOCK_RELOCK_SCREEN_OFF = -1;
@@ -178,6 +195,41 @@ public final class PrefMgr {
         mPrefs.edit().putStringSet(HIDE_PKG_NAMES, pkgNames == null ? new HashSet<>() : new HashSet<>(pkgNames)).apply();
     }
 
+    // --- Dynamic Master Lock preferences ---
+
+    public static boolean isDynamicLockEnabled() {
+        return mPrefs.getBoolean(DYNAMIC_LOCK_ENABLED, false);
+    }
+
+    public static void setDynamicLockEnabled(boolean enabled) {
+        mPrefs.edit().putBoolean(DYNAMIC_LOCK_ENABLED, enabled).apply();
+    }
+
+    @NonNull
+    public static String getDynamicLockOrder() {
+        return mPrefs.getString(DYNAMIC_LOCK_ORDER, "2,1,0,3");
+    }
+
+    public static void setDynamicLockOrder(@NonNull String csv) {
+        mPrefs.edit().putString(DYNAMIC_LOCK_ORDER, csv).apply();
+    }
+
+    public static int getDynamicLockOp() {
+        return mPrefs.getInt(DYNAMIC_LOCK_OP, DynamicMasterLock.OP_ADD);
+    }
+
+    public static void setDynamicLockOp(int op) {
+        mPrefs.edit().putInt(DYNAMIC_LOCK_OP, op).apply();
+    }
+
+    public static int getDynamicLockOffset() {
+        return mPrefs.getInt(DYNAMIC_LOCK_OFFSET, 15);
+    }
+
+    public static void setDynamicLockOffset(int offset) {
+        mPrefs.edit().putInt(DYNAMIC_LOCK_OFFSET, offset).apply();
+    }
+
     // --- AppLock preferences ---
 
     public static boolean isAppLockEnabled() {
@@ -211,6 +263,45 @@ public final class PrefMgr {
 
     public static void setAppLockBiometricEnabled(boolean enabled) {
         mPrefs.edit().putBoolean(APPLOCK_BIOMETRIC, enabled).apply();
+    }
+
+    @NonNull
+    public static Map<String, PerAppLockRule> getAllPerAppLockRules() {
+        Map<String, PerAppLockRule> map = new HashMap<>();
+        String jsonStr = mPrefs.getString(APPLOCK_PER_APP_RULES, "[]");
+        try {
+            JSONArray arr = new JSONArray(jsonStr);
+            for (int i = 0; i < arr.length(); i++) {
+                PerAppLockRule r = PerAppLockRule.fromJsonObject(arr.optJSONObject(i));
+                if (r != null) {
+                    map.put(r.packageName, r);
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Failed parsing perAppLockRules JSON", e);
+        }
+        return map;
+    }
+
+    @NonNull
+    public static PerAppLockRule getPerAppLockRule(@NonNull String packageName) {
+        PerAppLockRule existing = getAllPerAppLockRules().get(packageName);
+        return existing != null ? existing : new PerAppLockRule(packageName);
+    }
+
+    public static void setPerAppLockRule(@NonNull PerAppLockRule rule) {
+        Map<String, PerAppLockRule> map = getAllPerAppLockRules();
+        if (rule.isCustomized()) {
+            map.put(rule.packageName, rule);
+        } else {
+            map.remove(rule.packageName);
+        }
+        JSONArray arr = new JSONArray();
+        for (PerAppLockRule r : map.values()) {
+            JSONObject obj = r.toJsonObject();
+            if (obj != null) arr.put(obj);
+        }
+        mPrefs.edit().putString(APPLOCK_PER_APP_RULES, arr.toString()).apply();
     }
 
     public static BaseAppHider getAppHider(Context context) {
@@ -310,6 +401,22 @@ public final class PrefMgr {
 
     public static void setAmarokPassword(@Nullable String password) {
         mPrefs.edit().putString(AMAROK_PASSWORD, password).apply();
+    }
+
+    @Nullable
+    public static String getAmarokPatternHash() {
+        return mPrefs.getString(AMAROK_PATTERN_HASH, null);
+    }
+
+    public static void setAmarokPatternHash(@Nullable String patternHash) {
+        mPrefs.edit().putString(AMAROK_PATTERN_HASH, patternHash).apply();
+    }
+
+    public static boolean hasAnyVaultLockConfigured() {
+        return getAmarokPassword() != null
+                || getAmarokPatternHash() != null
+                || isDynamicLockEnabled()
+                || getDecoyPasscode() != null;
     }
 
     public static boolean getEnableAmarokBiometricAuth() {
@@ -520,6 +627,15 @@ public final class PrefMgr {
         mPrefs.edit().putString("decoy_passcode", code).apply();
     }
 
+    @NonNull
+    public static String getCalendarEventsJson() {
+        return mPrefs.getString(CALENDAR_EVENTS_JSON, "[]");
+    }
+
+    public static void setCalendarEventsJson(@NonNull String json) {
+        mPrefs.edit().putString(CALENDAR_EVENTS_JSON, json).apply();
+    }
+
     public static void executeWipe(Context context) {
         Set<String> files = getHideFilePath();
         for (String path : files) {
@@ -539,6 +655,20 @@ public final class PrefMgr {
         }
         setHideFilePath(new HashSet<>());
         setCurrentlyHiddenPaths(new HashSet<>());
+        setHideApps(new HashSet<>());
+        setLockedApps(new HashSet<>());
+        setAppLockEnabled(false);
+        setAmarokPassword(null);
+        setAmarokPatternHash(null);
+        setDecoyPasscode(null);
+        setDuressPasscode(null);
+        setDynamicLockEnabled(false);
+        setStealthRules(new ArrayList<>());
+        if (context != null) {
+            StealthScheduler.updateAlarms(context);
+        }
+        mPrefs.edit().remove(APPLOCK_PER_APP_RULES).apply();
+        SecurityUtil.lock();
     }
 
     private static void deleteDirRecursively(File fileOrDirectory) {

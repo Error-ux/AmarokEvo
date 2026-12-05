@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Disabled & Checked -->
     <item android:state_enabled="false" android:state_checked="true" android:color="@color/midnight_outline_variant" />
-    <!-- Disabled & Unchecked -->
-    <item android:state_enabled="false" android:color="@color/midnight_surface_container_high" />
-    <!-- Checked (Enabled / ON): High contrast dark purple knob on light lavender track -->
-    <item android:state_checked="true" android:color="@color/midnight_on_secondary" />
-    <!-- Unchecked (OFF): Clean outline knob on dark track -->
+    <item android:state_enabled="false" android:color="@color/midnight_surface_container_highest" />
+    <item android:state_checked="true" android:color="@color/midnight_on_primary" />
     <item android:color="@color/midnight_outline" />
 </selector>

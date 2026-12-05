@@ -128,6 +128,13 @@ public class PasswordAuthFragment extends BottomSheetDialogFragment {
             return;
         }
 
+        if (deltazero.amarok.utils.DynamicMasterLock.isValidCode(enteredPass)) {
+            SecurityUtil.setDecoyMode(false);
+            if (onVerifiedCallback != null) onVerifiedCallback.onVerified(true);
+            dismiss();
+            return;
+        }
+
         String passwordHash = PrefMgr.getAmarokPassword();
         if (passwordHash != null && HashUtil.verifyHash(enteredPass, passwordHash)) {
             if (HashUtil.isLegacyHash(passwordHash)) {

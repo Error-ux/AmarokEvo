@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -17,11 +18,19 @@ import deltazero.amarok.utils.AppInfoUtil.AppInfo;
 import deltazero.amarok.utils.SecurityUtil;
 
 public class AppListViewModel extends AndroidViewModel {
+
+    public enum FilterMode {
+        ALL,
+        USER,
+        SYSTEM
+    }
+
     private final AppInfoUtil appInfoUtil;
     private final MutableLiveData<List<AppInfo>> appList = new MutableLiveData<>();
     private final MutableLiveData<String> searchQuery = new MutableLiveData<>("");
     private final MutableLiveData<Boolean> showSystemApps = new MutableLiveData<>(false);
     private final MutableLiveData<Boolean> showRootApps = new MutableLiveData<>(false);
+    private final MutableLiveData<FilterMode> filterMode = new MutableLiveData<>(null);
     private final MutableLiveData<Boolean> isLoading = new MutableLiveData<>(false);
 
     public AppListViewModel(@NonNull Application application) {
@@ -46,8 +55,17 @@ public class AppListViewModel extends AndroidViewModel {
         return showRootApps;
     }
 
+    public LiveData<FilterMode> getFilterMode() {
+        return filterMode;
+    }
+
     public void setSearchQuery(String query) {
         searchQuery.setValue(query);
+        updateAppList();
+    }
+
+    public void setFilterMode(FilterMode mode) {
+        filterMode.setValue(mode);
         updateAppList();
     }
 
@@ -89,13 +107,30 @@ public class AppListViewModel extends AndroidViewModel {
 
     private void updateAppListSync() {
         String query = searchQuery.getValue();
-        Boolean showSystem = showSystemApps.getValue();
-        Boolean showRoot = showRootApps.getValue();
-        List<AppInfo> filtered = appInfoUtil.getFilteredApps(
-                query == null || query.isEmpty() ? null : query,
-                showSystem != null && showSystem,
-                showRoot != null && showRoot
-        );
-        appList.postValue(filtered);
+        String cleanQuery = (query == null || query.isEmpty()) ? null : query;
+        FilterMode mode = filterMode.getValue();
+        boolean showRoot = Boolean.TRUE.equals(showRootApps.getValue());
+
+        if (mode == null) {
+            boolean showSystem = Boolean.TRUE.equals(showSystemApps.getValue());
+            appList.postValue(appInfoUtil.getFilteredApps(cleanQuery, showSystem, showRoot));
+            return;
+        }
+
+        List<AppInfo> all = appInfoUtil.getFilteredApps(cleanQuery, true, showRoot);
+        if (mode == FilterMode.ALL) {
+            appList.postValue(all);
+            return;
+        }
+
+        List<AppInfo> result = new ArrayList<>();
+        for (AppInfo app : all) {
+            if (mode == FilterMode.USER && !app.isSystemApp()) {
+                result.add(app);
+            } else if (mode == FilterMode.SYSTEM && app.isSystemApp()) {
+                result.add(app);
+            }
+        }
+        appList.postValue(result);
     }
 }

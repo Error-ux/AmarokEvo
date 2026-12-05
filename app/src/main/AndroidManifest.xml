@@ -160,6 +160,15 @@
             android:exported="false"
             android:theme="@style/Theme.Calculator" />
         <activity
+            android:name=".ui.DynamicMasterLockActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.PatternLockActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.AddFolderActivity"
+            android:exported="false" />
+        <activity
             android:name=".ui.SecurityAuthActivity"
             android:excludeFromRecents="true"
             android:exported="false"

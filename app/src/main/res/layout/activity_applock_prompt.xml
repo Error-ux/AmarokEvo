@@ -1,94 +1,295 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?android:attr/colorBackground"
-    android:gravity="center"
-    android:orientation="vertical"
-    android:padding="24dp">
+    android:background="@color/midnight_background">
 
-    <com.google.android.material.card.MaterialCardView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        app:cardCornerRadius="24dp"
-        app:cardElevation="2dp"
-        app:strokeWidth="1dp">
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingHorizontal="24dp"
+        android:paddingTop="32dp"
+        android:paddingBottom="20dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintWidth_max="440dp">
+
+        <ImageView
+            android:id="@+id/applock_prompt_iv_icon"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:contentDescription="Locked app icon"
+            android:scaleType="fitCenter" />
+
+        <TextView
+            android:id="@+id/applock_prompt_tv_app_name"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="Protected App"
+            android:textAppearance="@style/TextAppearance.Amarok.TitleLarge"
+            android:textColor="@color/midnight_on_surface"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/applock_prompt_tv_subtitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center"
+            android:text="Protected by amarokEvo AppLock"
+            android:textAppearance="@style/TextAppearance.Amarok.BodySmall"
+            android:textColor="@color/midnight_on_surface_variant" />
+
+        <!-- PIN Dots Row -->
+        <LinearLayout
+            android:id="@+id/applock_prompt_dots_container"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <View
+                android:id="@+id/applock_dot_0"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_marginHorizontal="8dp"
+                android:background="@drawable/calendar_today_bg" />
+
+            <View
+                android:id="@+id/applock_dot_1"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_marginHorizontal="8dp"
+                android:background="@drawable/calendar_today_bg" />
+
+            <View
+                android:id="@+id/applock_dot_2"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_marginHorizontal="8dp"
+                android:background="@drawable/calendar_today_bg" />
+
+            <View
+                android:id="@+id/applock_dot_3"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_marginHorizontal="8dp"
+                android:background="@drawable/calendar_today_bg" />
+
+            <View
+                android:id="@+id/applock_dot_4"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_marginHorizontal="8dp"
+                android:background="@drawable/calendar_today_bg" />
+
+            <View
+                android:id="@+id/applock_dot_5"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_marginHorizontal="8dp"
+                android:background="@drawable/calendar_today_bg" />
+        </LinearLayout>
+
+        <!-- Keypad -->
+        <GridLayout
+            android:id="@+id/applock_prompt_keypad"
+            android:layout_width="wrap_content"
+            android:layout_height="0dp"
+            android:layout_marginTop="16dp"
+            android:layout_weight="1"
+            android:columnCount="3"
+            android:rowCount="4">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/al_key_1"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:layout_margin="7dp"
+                android:fontFamily="@font/space_grotesk"
+                android:text="1"
+                android:textSize="22sp"
+                app:backgroundTint="@color/midnight_surface_container_high"
+                app:cornerRadius="34dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/al_key_2"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:layout_margin="7dp"
+                android:fontFamily="@font/space_grotesk"
+                android:text="2"
+                android:textSize="22sp"
+                app:backgroundTint="@color/midnight_surface_container_high"
+                app:cornerRadius="34dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/al_key_3"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:layout_margin="7dp"
+                android:fontFamily="@font/space_grotesk"
+                android:text="3"
+                android:textSize="22sp"
+                app:backgroundTint="@color/midnight_surface_container_high"
+                app:cornerRadius="34dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/al_key_4"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:layout_margin="7dp"
+                android:fontFamily="@font/space_grotesk"
+                android:text="4"
+                android:textSize="22sp"
+                app:backgroundTint="@color/midnight_surface_container_high"
+                app:cornerRadius="34dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/al_key_5"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:layout_margin="7dp"
+                android:fontFamily="@font/space_grotesk"
+                android:text="5"
+                android:textSize="22sp"
+                app:backgroundTint="@color/midnight_surface_container_high"
+                app:cornerRadius="34dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/al_key_6"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:layout_margin="7dp"
+                android:fontFamily="@font/space_grotesk"
+                android:text="6"
+                android:textSize="22sp"
+                app:backgroundTint="@color/midnight_surface_container_high"
+                app:cornerRadius="34dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/al_key_7"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:layout_margin="7dp"
+                android:fontFamily="@font/space_grotesk"
+                android:text="7"
+                android:textSize="22sp"
+                app:backgroundTint="@color/midnight_surface_container_high"
+                app:cornerRadius="34dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/al_key_8"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:layout_margin="7dp"
+                android:fontFamily="@font/space_grotesk"
+                android:text="8"
+                android:textSize="22sp"
+                app:backgroundTint="@color/midnight_surface_container_high"
+                app:cornerRadius="34dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/al_key_9"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:layout_margin="7dp"
+                android:fontFamily="@font/space_grotesk"
+                android:text="9"
+                android:textSize="22sp"
+                app:backgroundTint="@color/midnight_surface_container_high"
+                app:cornerRadius="34dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/al_key_bio"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:layout_margin="7dp"
+                android:contentDescription="@string/biometric_auth"
+                app:backgroundTint="@color/midnight_primary_container"
+                app:cornerRadius="34dp"
+                app:icon="@drawable/fingerprint_24dp_1f1f1f_fill0_wght400_grad0_opsz24"
+                app:iconGravity="textStart"
+                app:iconPadding="0dp"
+                app:iconSize="24dp"
+                app:iconTint="@color/midnight_primary" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/al_key_0"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:layout_margin="7dp"
+                android:fontFamily="@font/space_grotesk"
+                android:text="0"
+                android:textSize="22sp"
+                app:backgroundTint="@color/midnight_surface_container_high"
+                app:cornerRadius="34dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/al_key_backspace"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:layout_margin="7dp"
+                android:contentDescription="Backspace"
+                app:backgroundTint="@color/midnight_surface_container"
+                app:cornerRadius="34dp"
+                app:icon="@drawable/ic_backspace"
+                app:iconGravity="textStart"
+                app:iconPadding="0dp"
+                app:iconSize="20dp"
+                app:iconTint="@color/midnight_on_surface_variant" />
+        </GridLayout>
+
+        <!-- Hex Pattern Unlock View -->
+        <deltazero.amarok.ui.views.HexPatternView
+            android:id="@+id/applock_prompt_hex_pattern"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginVertical="16dp"
+            android:layout_weight="1"
+            android:visibility="gone" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_horizontal"
-            android:orientation="vertical"
-            android:padding="24dp">
-
-            <ImageView
-                android:id="@+id/applock_prompt_iv_icon"
-                android:layout_width="64dp"
-                android:layout_height="64dp"
-                android:contentDescription="Locked app icon"
-                android:scaleType="fitCenter" />
-
-            <TextView
-                android:id="@+id/applock_prompt_tv_app_name"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="Protected App"
-                android:textAppearance="?attr/textAppearanceHeadlineSmall"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/applock_prompt_tv_subtitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:layout_marginBottom="20dp"
-                android:text="Protected by Amarok AppLock"
-                android:textAppearance="?attr/textAppearanceBodySmall" />
-
-            <com.google.android.material.textfield.TextInputLayout
-                android:id="@+id/applock_prompt_til_passcode"
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="Enter Passcode"
-                app:endIconMode="password_toggle">
-
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/applock_prompt_et_passcode"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:imeOptions="actionDone"
-                    android:inputType="textPassword"
-                    android:singleLine="true" />
-            </com.google.android.material.textfield.TextInputLayout>
+            android:gravity="center"
+            android:orientation="horizontal">
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/applock_prompt_btn_unlock"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:minHeight="48dp"
-                android:text="Unlock" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/applock_prompt_btn_biometric"
-                style="@style/Widget.Material3.Button.TonalButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:minHeight="48dp"
-                android:text="Unlock with Biometrics" />
+                android:id="@+id/applock_prompt_btn_switch_mode"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:text="Use Pattern"
+                android:textColor="@color/midnight_primary" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/applock_prompt_btn_cancel"
                 style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:minHeight="48dp"
-                android:text="Return Home" />
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:text="Return Home"
+                android:textColor="@color/midnight_on_surface_variant" />
         </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
-</LinearLayout>
+    </LinearLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

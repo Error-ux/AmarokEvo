@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Disabled & Checked -->
-    <item android:state_enabled="false" android:state_checked="true" android:color="#40d4bbff" />
-    <!-- Disabled & Unchecked -->
-    <item android:state_enabled="false" android:color="#202022" />
-    <!-- Checked (Enabled / ON): Lavender pill track -->
-    <item android:state_checked="true" android:color="@color/midnight_secondary" />
-    <!-- Unchecked (OFF): Dark container track -->
-    <item android:color="@color/midnight_surface_container_high" />
+    <item android:state_enabled="false" android:state_checked="true" android:color="#404A357A" />
+    <item android:state_enabled="false" android:color="#20211F23" />
+    <item android:state_checked="true" android:color="@color/midnight_primary" />
+    <item android:color="@color/midnight_surface_container_highest" />
 </selector>

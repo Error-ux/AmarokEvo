@@ -64,20 +64,34 @@ public class Hider {
     }
 
     public static void hide(Context context) {
+        hide(context, true, true);
+    }
+
+    public static void hide(Context context, boolean includeApps, boolean includeFiles) {
         if (isProcessing.get()) {
             Log.w(TAG, "Hider is already processing; ignoring duplicate hide request.");
             return;
         }
-        PrefMgr.getAppHider(context).tryToActivate((appHiderClass, succeed, msg) -> {
-            if (succeed) {
-                processHide(context);
-                return;
-            }
-            if (context instanceof Activity)
-                showNoHiderDialog(context, msg);
-            else
-                showNoHiderToast(context, msg);
-        });
+        if (!includeApps && !includeFiles) return;
+
+        if (includeApps) {
+            PrefMgr.getAppHider(context).tryToActivate((appHiderClass, succeed, msg) -> {
+                if (succeed) {
+                    processHide(context, true, includeFiles);
+                    return;
+                }
+                if (includeFiles) {
+                    // Still secure files if only app hider failed and caller requested files too
+                    processHide(context, false, true);
+                } else if (context instanceof Activity) {
+                    showNoHiderDialog(context, msg);
+                } else {
+                    showNoHiderToast(context, msg);
+                }
+            });
+        } else {
+            processHide(context, false, true);
+        }
 
         if (PrefMgr.getDisableSecurityWhenUnhidden()) {
             SecurityUtil.unlock();
@@ -88,13 +102,13 @@ public class Hider {
     private static final String NOTIFICATION_CHANNEL_ID = "AMAROK_HIDER_PROCESS";
     private static final int NOTIFICATION_ID = 999;
 
-    private static void processHide(Context context) {
+    private static void processHide(Context context, boolean includeApps, boolean includeFiles) {
         if (!isProcessing.compareAndSet(false, true)) return;
         final Context appCtx = context.getApplicationContext();
 
         threadHandler.post(() -> {
             Thread.interrupted();
-            Log.i(TAG, "Process 'hide' start.");
+            Log.i(TAG, "Process 'hide' start. apps=" + includeApps + ", files=" + includeFiles);
             state.postValue(State.PROCESSING);
 
             PowerManager powerManager = (PowerManager) appCtx.getSystemService(Context.POWER_SERVICE);
@@ -121,13 +135,16 @@ public class Hider {
             }
 
             try {
-                boolean disableOnly = PrefMgr.isXHideEnabled() && PrefMgr.getDisableOnlyWithXHide();
-                PrefMgr.getAppHider(appCtx).hide(PrefMgr.getHideApps(), disableOnly);
-                PrefMgr.getFileHider(appCtx).hide(PrefMgr.getHideFilePath());
-
-                Set<String> hiddenPaths = PrefMgr.getCurrentlyHiddenPaths();
-                hiddenPaths.addAll(PrefMgr.getHideFilePath());
-                PrefMgr.setCurrentlyHiddenPaths(hiddenPaths);
+                if (includeApps) {
+                    boolean disableOnly = PrefMgr.isXHideEnabled() && PrefMgr.getDisableOnlyWithXHide();
+                    PrefMgr.getAppHider(appCtx).hide(PrefMgr.getHideApps(), disableOnly);
+                }
+                if (includeFiles) {
+                    PrefMgr.getFileHider(appCtx).hide(PrefMgr.getHideFilePath());
+                    Set<String> hiddenPaths = PrefMgr.getCurrentlyHiddenPaths();
+                    hiddenPaths.addAll(PrefMgr.getHideFilePath());
+                    PrefMgr.setCurrentlyHiddenPaths(hiddenPaths);
+                }
 
                 Log.i(TAG, "Process 'hide' finish.");
                 PrefMgr.setIsHidden(true);
@@ -158,29 +175,42 @@ public class Hider {
     }
 
     public static void unhide(Context context) {
+        unhide(context, true, true);
+    }
+
+    public static void unhide(Context context, boolean includeApps, boolean includeFiles) {
         if (isProcessing.get()) {
             Log.w(TAG, "Hider is already processing; ignoring duplicate unhide request.");
             return;
         }
-        PrefMgr.getAppHider(context).tryToActivate((appHiderClass, succeed, msg) -> {
-            if (succeed) {
-                processUnhide(context);
-                return;
-            }
-            if (context instanceof Activity)
-                showNoHiderDialog(context, msg);
-            else
-                showNoHiderToast(context, msg);
-        });
+        if (!includeApps && !includeFiles) return;
+
+        if (includeApps) {
+            PrefMgr.getAppHider(context).tryToActivate((appHiderClass, succeed, msg) -> {
+                if (succeed) {
+                    processUnhide(context, true, includeFiles);
+                    return;
+                }
+                if (includeFiles) {
+                    processUnhide(context, false, true);
+                } else if (context instanceof Activity) {
+                    showNoHiderDialog(context, msg);
+                } else {
+                    showNoHiderToast(context, msg);
+                }
+            });
+        } else {
+            processUnhide(context, false, true);
+        }
     }
 
-    private static void processUnhide(Context context) {
+    private static void processUnhide(Context context, boolean includeApps, boolean includeFiles) {
         if (!isProcessing.compareAndSet(false, true)) return;
         final Context appCtx = context.getApplicationContext();
 
         threadHandler.post(() -> {
             Thread.interrupted();
-            Log.i(TAG, "Process 'unhide' start.");
+            Log.i(TAG, "Process 'unhide' start. apps=" + includeApps + ", files=" + includeFiles);
             state.postValue(State.PROCESSING);
 
             PowerManager powerManager = (PowerManager) appCtx.getSystemService(Context.POWER_SERVICE);
@@ -207,12 +237,15 @@ public class Hider {
             }
 
             try {
-                PrefMgr.getAppHider(appCtx).unhide(PrefMgr.getHideApps());
-                PrefMgr.getFileHider(appCtx).unhide(PrefMgr.getHideFilePath());
-
-                Set<String> hiddenPaths = PrefMgr.getCurrentlyHiddenPaths();
-                hiddenPaths.removeAll(PrefMgr.getHideFilePath());
-                PrefMgr.setCurrentlyHiddenPaths(hiddenPaths);
+                if (includeApps) {
+                    PrefMgr.getAppHider(appCtx).unhide(PrefMgr.getHideApps());
+                }
+                if (includeFiles) {
+                    PrefMgr.getFileHider(appCtx).unhide(PrefMgr.getHideFilePath());
+                    Set<String> hiddenPaths = PrefMgr.getCurrentlyHiddenPaths();
+                    hiddenPaths.removeAll(PrefMgr.getHideFilePath());
+                    PrefMgr.setCurrentlyHiddenPaths(hiddenPaths);
+                }
 
                 Log.i(TAG, "Process 'unhide' finish.");
                 PrefMgr.setIsHidden(false);

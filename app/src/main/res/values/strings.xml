@@ -229,4 +229,42 @@
     <string name="save_rule">Save Rule</string>
     <string name="delete_rule">Delete Rule</string>
     <string name="applock_a11y_description">Detects when protected applications open so Amarok AppLock can immediately present biometric or passcode authentication.</string>
+
+    <!-- M3 Navigation & Redesign -->
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_files">Files</string>
+    <string name="nav_apps">Apps</string>
+    <string name="nav_schedule">Schedule</string>
+    <string name="nav_security">Security</string>
+    <string name="lock_vault_now">Lock vault now</string>
+    <string name="vault_exposed">Vault exposed</string>
+    <string name="vault_hidden">Vault hidden</string>
+    <string name="vault_partially_secured">Partially secured</string>
+    <string name="hide_all">Hide all</string>
+    <string name="unhide_all">Unhide all</string>
+    <string name="panic_tile">Panic tile</string>
+    <string name="protection_summary">Protection summary</string>
+    <string name="active_safeguards">Active safeguards</string>
+
+    <!-- Dynamic Master Lock -->
+    <string name="dynamic_master_lock">Dynamic Master Lock</string>
+    <string name="dynamic_master_lock_subtitle">Live time-derived rotating PIN engine</string>
+    <string name="save_master_formula">Save master formula</string>
+
+    <!-- Hex Pattern Lock -->
+    <string name="pattern_lock">Hex Pattern Lock</string>
+    <string name="pattern_lock_description">7-node hexagonal pattern unlock</string>
+    <string name="draw_pattern_prompt">Draw unlock pattern (at least 4 nodes)</string>
+    <string name="confirm_pattern_prompt">Draw pattern again to confirm</string>
+    <string name="pattern_mismatch">Patterns did not match. Try again.</string>
+    <string name="pattern_too_short">Connect at least 4 nodes.</string>
+
+    <!-- Emergency Wipe -->
+    <string name="emergency_wipe">Emergency wipe</string>
+    <string name="wipe_vault_cta">Wipe vault</string>
+    <string name="abort">Abort</string>
+
+    <!-- Folder Browser -->
+    <string name="add_to_vault">Add to vault</string>
+    <string name="system_picker_saf">System picker (SAF)</string>
 </resources>

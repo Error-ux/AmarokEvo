@@ -13,7 +13,7 @@ import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.google.android.material.checkbox.MaterialCheckBox;
+import com.google.android.material.materialswitch.MaterialSwitch;
 
 import java.util.Collections;
 import java.util.HashSet;
@@ -50,7 +50,7 @@ public class AppListAdapter extends ListAdapter<AppInfo, AppListAdapter.AppListH
     }
 
     public void refreshHiddenCache() {
-        hiddenAppsCache = SecurityUtil.isDecoyMode() ? Collections.emptySet() : PrefMgr.getHideApps();
+        hiddenAppsCache = SecurityUtil.isDecoyMode() ? Collections.emptySet() : new HashSet<>(PrefMgr.getHideApps());
     }
 
     @NonNull
@@ -75,7 +75,7 @@ public class AppListAdapter extends ListAdapter<AppInfo, AppListAdapter.AppListH
     public static class AppListHolder extends RecyclerView.ViewHolder {
         private final TextView tvAppName;
         private final TextView tvPkgName;
-        private final MaterialCheckBox cbIsHidden;
+        private final MaterialSwitch swIsHidden;
         private final ImageView ivAppIcon;
         private AppInfo currentApp;
 
@@ -83,7 +83,7 @@ public class AppListAdapter extends ListAdapter<AppInfo, AppListAdapter.AppListH
             super(view);
             tvAppName = view.findViewById(R.id.hideapp_tv_appname);
             tvPkgName = view.findViewById(R.id.hideapp_tv_pkgname);
-            cbIsHidden = view.findViewById(R.id.hideapp_cb_ishidden);
+            swIsHidden = view.findViewById(R.id.hideapp_cb_ishidden);
             ivAppIcon = view.findViewById(R.id.hideapp_iv_appicon);
         }
 
@@ -93,11 +93,10 @@ public class AppListAdapter extends ListAdapter<AppInfo, AppListAdapter.AppListH
             tvPkgName.setText(app.packageName());
             ivAppIcon.setImageDrawable(app.icon());
 
-            // Clear old listener before setting checked state to prevent recycled ViewHolder bugs
-            cbIsHidden.setOnCheckedChangeListener(null);
-            cbIsHidden.setChecked(isHidden);
+            swIsHidden.setOnCheckedChangeListener(null);
+            swIsHidden.setChecked(isHidden);
 
-            cbIsHidden.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            swIsHidden.setOnCheckedChangeListener((buttonView, isChecked) -> {
                 if (currentApp != null && buttonView.isPressed() && !SecurityUtil.isDecoyMode()) {
                     listener.onAppToggled(currentApp);
                 }
@@ -105,8 +104,8 @@ public class AppListAdapter extends ListAdapter<AppInfo, AppListAdapter.AppListH
 
             itemView.setOnClickListener(v -> {
                 if (currentApp != null && !SecurityUtil.isDecoyMode()) {
-                    boolean nextState = !cbIsHidden.isChecked();
-                    cbIsHidden.setChecked(nextState);
+                    boolean nextState = !swIsHidden.isChecked();
+                    swIsHidden.setChecked(nextState);
                     listener.onAppToggled(currentApp);
                 }
             });

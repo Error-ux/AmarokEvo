@@ -1,5 +1,8 @@
 package deltazero.amarok.applock;
 
+import android.app.admin.DevicePolicyManager;
+import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -32,34 +35,36 @@ import com.google.android.material.textfield.TextInputEditText;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import deltazero.amarok.AmarokActivity;
 import deltazero.amarok.PrefMgr;
 import deltazero.amarok.R;
+import deltazero.amarok.receivers.AdminReceiver;
 import deltazero.amarok.ui.SetPasswordFragment;
 import deltazero.amarok.utils.AppExecutors;
 import deltazero.amarok.utils.AppInfoUtil;
 import deltazero.amarok.utils.AppInfoUtil.AppInfo;
-
-import android.content.Context;
 import deltazero.amarok.utils.HashUtil;
 
 /**
- * Material 3 AppLock Manager allowing users to toggle AppLock, grant required permissions,
- * pick relock grace policies, and lock/unlock installed applications.
+ * Material 3 AppLock Manager featuring Admin Guard toggle, 3x3 T9 dialer filter,
+ * per-app unlock/autolock customizer, and permission onboarding.
  */
 public class AppLockConfigActivity extends AmarokActivity {
 
     public static void start(@NonNull Context context) {
-        Intent intent = new Intent(context, AppLockConfigActivity.class);
-        context.startActivity(intent);
+        context.startActivity(new Intent(context, AppLockConfigActivity.class));
     }
 
     private MaterialSwitch swMasterEnable;
     private MaterialSwitch swBiometric;
+    private MaterialButton btnAdminGuard;
     private TextView tvStatusSummary;
     private TextView tvRelockPolicy;
+    private TextView tvT9Display;
+    private MaterialButton btnT9LockedOnly;
     private MaterialCardView cardPermissions;
     private MaterialButton btnGrantUsage;
     private MaterialButton btnGrantOverlay;
@@ -73,7 +78,9 @@ public class AppLockConfigActivity extends AmarokActivity {
     private AppInfoUtil appInfoUtil;
     private AppLockAdapter adapter;
     private boolean showSystemApps = false;
+    private boolean lockedOnlyFilter = false;
     private String searchQuery = "";
+    private final StringBuilder t9Digits = new StringBuilder();
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -90,6 +97,7 @@ public class AppLockConfigActivity extends AmarokActivity {
     protected void onResume() {
         super.onResume();
         refreshPermissionCards();
+        refreshAdminGuardBadge();
         updateHeaderSummary();
     }
 
@@ -99,8 +107,11 @@ public class AppLockConfigActivity extends AmarokActivity {
 
         swMasterEnable = findViewById(R.id.applock_sw_master);
         swBiometric = findViewById(R.id.applock_sw_biometric);
+        btnAdminGuard = findViewById(R.id.applock_btn_admin_guard);
         tvStatusSummary = findViewById(R.id.applock_tv_summary);
         tvRelockPolicy = findViewById(R.id.applock_tv_relock_value);
+        tvT9Display = findViewById(R.id.applock_t9_display);
+        btnT9LockedOnly = findViewById(R.id.t9_btn_1);
         cardPermissions = findViewById(R.id.applock_card_permissions);
         btnGrantUsage = findViewById(R.id.applock_btn_usage);
         btnGrantOverlay = findViewById(R.id.applock_btn_overlay);
@@ -111,9 +122,11 @@ public class AppLockConfigActivity extends AmarokActivity {
         progressBar = findViewById(R.id.applock_progress);
         recyclerView = findViewById(R.id.applock_rv_apps);
 
+        btnAdminGuard.setOnClickListener(v -> toggleDeviceAdmin());
+
         swMasterEnable.setChecked(PrefMgr.isAppLockEnabled());
         swMasterEnable.setOnCheckedChangeListener((btn, checked) -> {
-            if (checked && PrefMgr.getAmarokPassword() == null) {
+            if (checked && !PrefMgr.hasAnyVaultLockConfigured()) {
                 btn.setChecked(false);
                 Toast.makeText(this, "Set an Amarok passcode first to enable AppLock", Toast.LENGTH_LONG).show();
                 new SetPasswordFragment().setCallback(password -> {
@@ -151,9 +164,8 @@ public class AppLockConfigActivity extends AmarokActivity {
 
         btnGrantOverlay.setOnClickListener(v -> {
             try {
-                Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:" + getPackageName()));
-                startActivity(intent);
+                startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + getPackageName())));
             } catch (Exception e) {
                 Toast.makeText(this, "Unable to open Overlay settings", Toast.LENGTH_SHORT).show();
             }
@@ -189,15 +201,110 @@ public class AppLockConfigActivity extends AmarokActivity {
             @Override public void afterTextChanged(Editable s) {}
         });
 
-        adapter = new AppLockAdapter(this::toggleAppLocked);
+        setupT9Dialer();
+
+        adapter = new AppLockAdapter(this::toggleAppLocked, app ->
+                PerAppLockBottomSheet.newInstance(app.packageName(), app.label())
+                        .setListener(rule -> adapter.notifyDataSetChanged())
+                        .show(getSupportFragmentManager(), "per_app_rule"));
         recyclerView.setLayoutManager(new LinearLayoutManager(this));
         recyclerView.setAdapter(adapter);
+    }
+
+    private void setupT9Dialer() {
+        btnT9LockedOnly.setOnClickListener(v -> {
+            lockedOnlyFilter = !lockedOnlyFilter;
+            updateT9Display();
+            filterApps();
+        });
+
+        int[] digitIds = {
+                R.id.t9_btn_2, R.id.t9_btn_3, R.id.t9_btn_4, R.id.t9_btn_5,
+                R.id.t9_btn_6, R.id.t9_btn_7, R.id.t9_btn_8, R.id.t9_btn_9
+        };
+        for (int i = 0; i < digitIds.length; i++) {
+            final char digitChar = (char) ('2' + i);
+            findViewById(digitIds[i]).setOnClickListener(v -> {
+                if (t9Digits.length() < 12) {
+                    t9Digits.append(digitChar);
+                    updateT9Display();
+                    filterApps();
+                }
+            });
+        }
+
+        findViewById(R.id.t9_btn_1).setOnLongClickListener(v -> {
+            lockedOnlyFilter = false;
+            t9Digits.setLength(0);
+            updateT9Display();
+            filterApps();
+            return true;
+        });
+
+        findViewById(R.id.applock_t9_backspace).setOnClickListener(v -> {
+            if (t9Digits.length() > 0) {
+                t9Digits.deleteCharAt(t9Digits.length() - 1);
+                updateT9Display();
+                filterApps();
+            }
+        });
+
+        findViewById(R.id.applock_t9_clear).setOnClickListener(v -> {
+            t9Digits.setLength(0);
+            lockedOnlyFilter = false;
+            updateT9Display();
+            filterApps();
+        });
+
+        updateT9Display();
+    }
+
+    private void updateT9Display() {
+        btnT9LockedOnly.setBackgroundTintList(getColorStateList(
+                lockedOnlyFilter ? R.color.midnight_primary_container : R.color.midnight_surface_container_high));
+        if (t9Digits.length() == 0 && !lockedOnlyFilter) {
+            tvT9Display.setText("T9 Dialer Filter · Tap digits");
+        } else {
+            StringBuilder sb = new StringBuilder();
+            if (lockedOnlyFilter) sb.append("[LOCKED] ");
+            if (t9Digits.length() > 0) sb.append("T9: ").append(t9Digits);
+            tvT9Display.setText(sb.toString().trim());
+        }
+    }
+
+    private void refreshAdminGuardBadge() {
+        DevicePolicyManager dpm = (DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
+        ComponentName comp = new ComponentName(this, AdminReceiver.class);
+        boolean active = dpm != null && dpm.isAdminActive(comp);
+        btnAdminGuard.setText(active ? "Admin Active" : "Admin Guard");
+        btnAdminGuard.setBackgroundTintList(getColorStateList(
+                active ? R.color.midnight_primary_container : R.color.midnight_surface_container));
+    }
+
+    private void toggleDeviceAdmin() {
+        DevicePolicyManager dpm = (DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
+        ComponentName comp = new ComponentName(this, AdminReceiver.class);
+        if (dpm != null && dpm.isAdminActive(comp)) {
+            dpm.removeActiveAdmin(comp);
+            Toast.makeText(this, "Device Admin Guard disabled", Toast.LENGTH_SHORT).show();
+            refreshAdminGuardBadge();
+        } else {
+            Intent intent = new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN);
+            intent.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, comp);
+            intent.putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                    "Prevents unauthorized uninstall of amarokEvo while AppLock is protecting your apps.");
+            try {
+                startActivity(intent);
+            } catch (Exception e) {
+                Toast.makeText(this, "Device Admin unsupported on this device", Toast.LENGTH_SHORT).show();
+            }
+        }
     }
 
     private void refreshPermissionCards() {
         boolean hasUsage = AppLockManager.hasUsageStatsPermission(this);
         boolean hasOverlay = AppLockManager.hasOverlayPermission(this);
-        boolean hasPassword = PrefMgr.getAmarokPassword() != null;
+        boolean hasLockSecret = PrefMgr.hasAnyVaultLockConfigured();
 
         btnGrantUsage.setEnabled(!hasUsage);
         btnGrantUsage.setText(hasUsage ? "Usage Access Granted" : "Grant Usage Access");
@@ -205,8 +312,8 @@ public class AppLockConfigActivity extends AmarokActivity {
         btnGrantOverlay.setEnabled(!hasOverlay);
         btnGrantOverlay.setText(hasOverlay ? "Overlay Permission Granted" : "Grant Display Over Apps");
 
-        btnSetPasscode.setVisibility(hasPassword ? View.GONE : View.VISIBLE);
-        cardPermissions.setVisibility((hasUsage && hasOverlay && hasPassword) ? View.GONE : View.VISIBLE);
+        btnSetPasscode.setVisibility(hasLockSecret ? View.GONE : View.VISIBLE);
+        cardPermissions.setVisibility((hasUsage && hasOverlay && hasLockSecret) ? View.GONE : View.VISIBLE);
 
         if (hasUsage && PrefMgr.isAppLockEnabled()) {
             AppLockManager.syncMonitorService(this);
@@ -218,7 +325,7 @@ public class AppLockConfigActivity extends AmarokActivity {
         boolean active = PrefMgr.isAppLockEnabled();
         tvStatusSummary.setText(String.format(
                 Locale.getDefault(),
-                "%s • %d %s protected",
+                "%s · %d %s protected",
                 active ? "Active" : "Paused",
                 lockedCount,
                 lockedCount == 1 ? "app" : "apps"
@@ -265,6 +372,7 @@ public class AppLockConfigActivity extends AmarokActivity {
                     PrefMgr.setAppLockRelockMode(values[which]);
                     AppLockManager.clearAllUnlocks();
                     updateHeaderSummary();
+                    adapter.notifyDataSetChanged();
                     dialog.dismiss();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
@@ -291,13 +399,18 @@ public class AppLockConfigActivity extends AmarokActivity {
         );
         String selfPkg = getPackageName();
         Set<String> locked = PrefMgr.getLockedApps();
+        String t9 = t9Digits.toString();
 
-        // Exclude Amarok itself and sort locked apps to top
         List<AppInfo> result = new ArrayList<>();
         List<AppInfo> unlockedList = new ArrayList<>();
         for (AppInfo app : raw) {
             if (selfPkg.equals(app.packageName())) continue;
-            if (locked.contains(app.packageName())) {
+            boolean isLocked = locked.contains(app.packageName());
+            if (lockedOnlyFilter && !isLocked) continue;
+            if (!t9.isEmpty() && !matchesT9(app.label(), t9) && !matchesT9(app.packageName(), t9)) {
+                continue;
+            }
+            if (isLocked) {
                 result.add(app);
             } else {
                 unlockedList.add(app);
@@ -308,9 +421,31 @@ public class AppLockConfigActivity extends AmarokActivity {
         AppExecutors.postToMain(() -> {
             if (isFinishing() || isDestroyed()) return;
             progressBar.setVisibility(View.GONE);
-            adapter.refreshLockedCache();
+            adapter.refreshCaches();
             adapter.submitList(result);
         });
+    }
+
+    private static boolean matchesT9(@NonNull String text, @NonNull String digits) {
+        StringBuilder mapped = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = Character.toLowerCase(text.charAt(i));
+            mapped.append(charToT9Digit(c));
+        }
+        return mapped.toString().contains(digits);
+    }
+
+    private static char charToT9Digit(char c) {
+        if (c >= 'a' && c <= 'c') return '2';
+        if (c >= 'd' && c <= 'f') return '3';
+        if (c >= 'g' && c <= 'i') return '4';
+        if (c >= 'j' && c <= 'l') return '5';
+        if (c >= 'm' && c <= 'o') return '6';
+        if (c >= 'p' && c <= 's') return '7';
+        if (c >= 't' && c <= 'v') return '8';
+        if (c >= 'w' && c <= 'z') return '9';
+        if (c >= '0' && c <= '9') return c;
+        return ' ';
     }
 
     private void toggleAppLocked(AppInfo app, boolean locked) {
@@ -330,10 +465,17 @@ public class AppLockConfigActivity extends AmarokActivity {
             void onToggle(AppInfo app, boolean locked);
         }
 
-        private final OnToggle onToggle;
-        private Set<String> lockedCache;
+        interface OnCustomize {
+            void onCustomize(AppInfo app);
+        }
 
-        AppLockAdapter(OnToggle onToggle) {
+        private final OnToggle onToggle;
+        private final OnCustomize onCustomize;
+        private Set<String> lockedCache;
+        private Map<String, PerAppLockRule> ruleMap;
+        private int globalRelock;
+
+        AppLockAdapter(OnToggle onToggle, OnCustomize onCustomize) {
             super(new DiffUtil.ItemCallback<>() {
                 @Override
                 public boolean areItemsTheSame(@NonNull AppInfo o, @NonNull AppInfo n) {
@@ -346,11 +488,14 @@ public class AppLockConfigActivity extends AmarokActivity {
                 }
             });
             this.onToggle = onToggle;
-            refreshLockedCache();
+            this.onCustomize = onCustomize;
+            refreshCaches();
         }
 
-        void refreshLockedCache() {
+        void refreshCaches() {
             lockedCache = PrefMgr.getLockedApps();
+            ruleMap = PrefMgr.getAllPerAppLockRules();
+            globalRelock = PrefMgr.getAppLockRelockMode();
         }
 
         @NonNull
@@ -364,9 +509,13 @@ public class AppLockConfigActivity extends AmarokActivity {
         public void onBindViewHolder(@NonNull VH holder, int position) {
             AppInfo app = getItem(position);
             boolean isLocked = lockedCache.contains(app.packageName());
+            PerAppLockRule rule = ruleMap.get(app.packageName());
+            if (rule == null) rule = new PerAppLockRule(app.packageName());
+
             holder.ivIcon.setImageDrawable(app.icon());
             holder.tvName.setText(app.label());
-            holder.tvPkg.setText(app.packageName());
+            holder.tvRuleSummary.setText(rule.getSummaryLine(globalRelock));
+
             holder.swLock.setOnCheckedChangeListener(null);
             holder.swLock.setChecked(isLocked);
             holder.swLock.setOnCheckedChangeListener((btn, checked) -> {
@@ -374,20 +523,24 @@ public class AppLockConfigActivity extends AmarokActivity {
                 else lockedCache.remove(app.packageName());
                 onToggle.onToggle(app, checked);
             });
+
+            holder.btnTune.setOnClickListener(v -> onCustomize.onCustomize(app));
             holder.itemView.setOnClickListener(v -> holder.swLock.toggle());
         }
 
         static class VH extends RecyclerView.ViewHolder {
             final ImageView ivIcon;
             final TextView tvName;
-            final TextView tvPkg;
+            final TextView tvRuleSummary;
+            final MaterialButton btnTune;
             final MaterialSwitch swLock;
 
             VH(@NonNull View itemView) {
                 super(itemView);
                 ivIcon = itemView.findViewById(R.id.applock_item_iv_icon);
                 tvName = itemView.findViewById(R.id.applock_item_tv_name);
-                tvPkg = itemView.findViewById(R.id.applock_item_tv_pkg);
+                tvRuleSummary = itemView.findViewById(R.id.applock_item_tv_pkg);
+                btnTune = itemView.findViewById(R.id.applock_item_btn_tune);
                 swLock = itemView.findViewById(R.id.applock_item_sw_lock);
             }
         }

@@ -19,8 +19,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import deltazero.amarok.PrefMgr;
 
 /**
- * Coordinates Amarok's system-wide AppLock state, temporary unlock leases, relock policies,
- * and power-aware monitoring lifecycle.
+ * Coordinates Amarok's system-wide AppLock state, temporary unlock leases, relock policies
+ * (both global and per-app), and power-aware monitoring lifecycle.
  */
 public final class AppLockManager {
     private static final String TAG = "AppLockManager";
@@ -79,7 +79,6 @@ public final class AppLockManager {
 
     public static void onScreenOff(@NonNull Context context) {
         screenInteractive.set(false);
-        // Clear all unlock leases whenever screen turns off
         clearAllUnlocks();
     }
 
@@ -90,8 +89,15 @@ public final class AppLockManager {
         }
     }
 
+    public static int resolveEffectiveRelockMode(@NonNull String packageName, int globalMode) {
+        if (!PrefMgr.initialized) return globalMode;
+        PerAppLockRule rule = PrefMgr.getPerAppLockRule(packageName);
+        return (rule.relockMode != PerAppLockRule.RELOCK_GLOBAL) ? rule.relockMode : globalMode;
+    }
+
     public static void markPackageUnlocked(@NonNull String packageName) {
-        markPackageUnlocked(packageName, SystemClock.elapsedRealtime(), PrefMgr.getAppLockRelockMode());
+        int effective = resolveEffectiveRelockMode(packageName, PrefMgr.getAppLockRelockMode());
+        markPackageUnlocked(packageName, SystemClock.elapsedRealtime(), effective);
     }
 
     public static void markPackageUnlocked(@NonNull String packageName, long nowElapsedMs, int relockMode) {
@@ -101,7 +107,7 @@ public final class AppLockManager {
         if (relockMode == PrefMgr.APPLOCK_RELOCK_SCREEN_OFF) {
             expiry = Long.MAX_VALUE;
         } else if (relockMode == PrefMgr.APPLOCK_RELOCK_IMMEDIATE) {
-            expiry = nowElapsedMs; // Valid only while package stays continuously in foreground
+            expiry = nowElapsedMs;
         } else {
             expiry = nowElapsedMs + (relockMode * 1000L);
         }
@@ -120,9 +126,6 @@ public final class AppLockManager {
         }
     }
 
-    /**
-     * Evaluates whether switching to {@code foregroundPackage} should trigger the AppLock prompt.
-     */
     public static boolean evaluateForegroundPackage(
             @NonNull String selfPackage,
             @Nullable String foregroundPackage,
@@ -134,10 +137,10 @@ public final class AppLockManager {
         if (foregroundPackage.equals(selfPackage)) return false;
         if ("com.android.systemui".equals(foregroundPackage)) return false;
 
-        // If user left a previously unlocked package under IMMEDIATE mode, immediately expire its lease
         String prev = activeUnlockedForegroundPkg;
         if (prev != null && !prev.equals(foregroundPackage)) {
-            if (relockMode == PrefMgr.APPLOCK_RELOCK_IMMEDIATE) {
+            int prevRelock = resolveEffectiveRelockMode(prev, relockMode);
+            if (prevRelock == PrefMgr.APPLOCK_RELOCK_IMMEDIATE) {
                 unlockedUntilMap.remove(prev);
             }
             activeUnlockedForegroundPkg = null;
@@ -152,9 +155,10 @@ public final class AppLockManager {
             return false;
         }
 
+        int effectiveRelock = resolveEffectiveRelockMode(foregroundPackage, relockMode);
         Long unlockedUntil = unlockedUntilMap.get(foregroundPackage);
         if (unlockedUntil != null) {
-            if (relockMode == PrefMgr.APPLOCK_RELOCK_IMMEDIATE) {
+            if (effectiveRelock == PrefMgr.APPLOCK_RELOCK_IMMEDIATE) {
                 if (foregroundPackage.equals(activeUnlockedForegroundPkg)) {
                     return false;
                 }

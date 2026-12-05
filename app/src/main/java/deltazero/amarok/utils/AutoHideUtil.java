@@ -4,6 +4,7 @@ import android.content.Context;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
+import androidx.work.Data;
 import androidx.work.ExistingWorkPolicy;
 import androidx.work.OneTimeWorkRequest;
 import androidx.work.WorkInfo;
@@ -19,6 +20,8 @@ import deltazero.amarok.PrefMgr;
 
 public class AutoHideUtil {
     private static final String AUTO_HIDE_WORK_NAME = "deltazero.amarok.AUTO_HIDE_WORK";
+    private static final String KEY_INCLUDE_APPS = "includeApps";
+    private static final String KEY_INCLUDE_FILES = "includeFiles";
     private static final String TAG = "AutoHideUtil";
 
     public static class AutoHideWorker extends Worker {
@@ -29,29 +32,38 @@ public class AutoHideUtil {
         @NonNull
         @Override
         public Result doWork() {
-            Log.i(TAG, "Auto hide triggered. Start hiding.");
-            Hider.hide(getApplicationContext());
+            boolean apps = getInputData().getBoolean(KEY_INCLUDE_APPS, true);
+            boolean files = getInputData().getBoolean(KEY_INCLUDE_FILES, true);
+            Log.i(TAG, "Auto hide triggered. Start hiding (apps=" + apps + ", files=" + files + ").");
+            Hider.hide(getApplicationContext(), apps, files);
             return Result.success();
         }
     }
 
     public static void setAutoHide(Context context) {
         if (!PrefMgr.getEnableAutoHide() || Hider.getState() == Hider.State.HIDDEN) return;
-        Context appCtx = context.getApplicationContext();
+        scheduleDelayedHide(context, PrefMgr.getAutoHideDelay(), true, true);
+    }
 
-        int delay = PrefMgr.getAutoHideDelay();
-        if (delay <= 0) {
+    public static void scheduleDelayedHide(Context context, int delaySec, boolean includeApps, boolean includeFiles) {
+        Context appCtx = context.getApplicationContext();
+        if (delaySec <= 0) {
             Log.i(TAG, "Immediate auto hide triggered on screen off.");
-            Hider.hide(appCtx);
+            Hider.hide(appCtx, includeApps, includeFiles);
             return;
         }
 
-        Log.i(TAG, "Auto hide set. Delay: " + delay + " seconds.");
+        Log.i(TAG, "Auto hide set. Delay: " + delaySec + " seconds.");
+        Data input = new Data.Builder()
+                .putBoolean(KEY_INCLUDE_APPS, includeApps)
+                .putBoolean(KEY_INCLUDE_FILES, includeFiles)
+                .build();
         WorkManager.getInstance(appCtx).enqueueUniqueWork(
                 AUTO_HIDE_WORK_NAME,
                 ExistingWorkPolicy.REPLACE,
                 new OneTimeWorkRequest.Builder(AutoHideWorker.class)
-                        .setInitialDelay(delay, TimeUnit.SECONDS)
+                        .setInitialDelay(delaySec, TimeUnit.SECONDS)
+                        .setInputData(input)
                         .build()
         );
     }

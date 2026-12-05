@@ -6,6 +6,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.util.Log;
 
+import androidx.annotation.NonNull;
+
 import java.util.Calendar;
 import java.util.HashSet;
 import java.util.List;
@@ -19,9 +21,25 @@ import deltazero.amarok.receivers.StealthSchedulerReceiver;
 public class StealthScheduler {
     private static final String TAG = "StealthScheduler";
 
-    /**
-     * Generates distinct, collision-resistant request codes for a rule's start and end alarms.
-     */
+    public static class NextTriggerInfo {
+        public final int armedCount;
+        public final int pausedCount;
+        public final boolean hasTimeTrigger;
+        public final boolean hasScreenOffTrigger;
+        public final String headline;
+        public final String subtitle;
+
+        public NextTriggerInfo(int armedCount, int pausedCount, boolean hasTimeTrigger,
+                               boolean hasScreenOffTrigger, String headline, String subtitle) {
+            this.armedCount = armedCount;
+            this.pausedCount = pausedCount;
+            this.hasTimeTrigger = hasTimeTrigger;
+            this.hasScreenOffTrigger = hasScreenOffTrigger;
+            this.headline = headline;
+            this.subtitle = subtitle;
+        }
+    }
+
     public static int startRequestCode(String ruleId) {
         return (ruleId.hashCode() & 0x3FFFFFFF) * 2;
     }
@@ -61,21 +79,103 @@ public class StealthScheduler {
             alarmManager.cancel(startPI);
             alarmManager.cancel(endPI);
 
-            if (rule.enabled) {
+            if (!rule.enabled) {
+                Log.i(TAG, "Rule " + rule.name + " is disabled, alarms cancelled.");
+                continue;
+            }
+
+            if (rule.isScreenOffTrigger()) {
+                // Handled dynamically by ScreenStatusReceiver on ACTION_SCREEN_OFF
+                activeScheduledIds.add(rule.id);
+                Log.i(TAG, "Rule " + rule.name + " armed for Screen Off event.");
+                continue;
+            }
+
+            if (rule.isSingleMode()) {
+                String action = rule.actionType == StealthRule.ACTION_UNHIDE
+                        ? StealthSchedulerReceiver.ACTION_TRIGGER_UNHIDE
+                        : StealthSchedulerReceiver.ACTION_TRIGGER_HIDE;
+                int reqCode = rule.actionType == StealthRule.ACTION_UNHIDE
+                        ? endRequestCode(rule.id)
+                        : startRequestCode(rule.id);
+                PendingIntent pi = buildPendingIntent(appCtx, rule.id, action, reqCode);
+                long nextTriggerMillis = getNextTriggerTimeMillis(rule.startHour, rule.startMinute, rule.weekdays);
+                scheduleAlarm(alarmManager, nextTriggerMillis, pi);
+                activeScheduledIds.add(rule.id);
+                Log.i(TAG, "Scheduled SINGLE alarm (" + rule.getActionBadgeText() + ") for " + rule.name + " at " + formatMillis(nextTriggerMillis));
+            } else {
                 long nextStartMillis = getNextTriggerTimeMillis(rule.startHour, rule.startMinute, rule.weekdays);
                 scheduleAlarm(alarmManager, nextStartMillis, startPI);
-                Log.i(TAG, "Scheduled START alarm for rule " + rule.name + " (" + rule.id + ") at " + formatMillis(nextStartMillis));
 
                 long nextEndMillis = getNextTriggerTimeMillis(rule.endHour, rule.endMinute, rule.weekdays);
                 scheduleAlarm(alarmManager, nextEndMillis, endPI);
-                Log.i(TAG, "Scheduled END alarm for rule " + rule.name + " (" + rule.id + ") at " + formatMillis(nextEndMillis));
                 activeScheduledIds.add(rule.id);
-            } else {
-                Log.i(TAG, "Rule " + rule.name + " is disabled, alarms cancelled.");
+                Log.i(TAG, "Scheduled RANGE alarms for " + rule.name);
             }
         }
 
         PrefMgr.setScheduledRuleIds(activeScheduledIds);
+    }
+
+    @NonNull
+    public static NextTriggerInfo getNextTriggerInfo() {
+        List<StealthRule> rules = PrefMgr.getStealthRules();
+        int armed = 0;
+        int paused = 0;
+        long earliestMillis = Long.MAX_VALUE;
+        String earliestAction = "auto-hide";
+        String earliestTimeStr = "";
+        boolean hasScreenOff = false;
+
+        Calendar now = Calendar.getInstance();
+        for (StealthRule r : rules) {
+            if (!r.enabled) {
+                paused++;
+                continue;
+            }
+            armed++;
+            if (r.isScreenOffTrigger()) {
+                hasScreenOff = true;
+                continue;
+            }
+            if (r.isSingleMode()) {
+                long t = getNextTriggerTimeMillis(now, r.startHour, r.startMinute, r.weekdays);
+                if (t < earliestMillis) {
+                    earliestMillis = t;
+                    earliestAction = r.actionType == StealthRule.ACTION_UNHIDE ? "auto-unhide" : "auto-hide";
+                    earliestTimeStr = String.format(Locale.getDefault(), "%02d:%02d", r.startHour, r.startMinute);
+                }
+            } else {
+                long tStart = getNextTriggerTimeMillis(now, r.startHour, r.startMinute, r.weekdays);
+                if (tStart < earliestMillis) {
+                    earliestMillis = tStart;
+                    earliestAction = "auto-hide";
+                    earliestTimeStr = String.format(Locale.getDefault(), "%02d:%02d", r.startHour, r.startMinute);
+                }
+                long tEnd = getNextTriggerTimeMillis(now, r.endHour, r.endMinute, r.weekdays);
+                if (tEnd < earliestMillis) {
+                    earliestMillis = tEnd;
+                    earliestAction = "auto-unhide";
+                    earliestTimeStr = String.format(Locale.getDefault(), "%02d:%02d", r.endHour, r.endMinute);
+                }
+            }
+        }
+
+        if (armed == 0) {
+            return new NextTriggerInfo(0, paused, false, false,
+                    "No active schedule",
+                    paused > 0 ? paused + " paused rule" + (paused == 1 ? "" : "s") : "Tap Add rule to automate hiding");
+        }
+
+        String subtitle = armed + " active rule" + (armed == 1 ? "" : "s")
+                + " · " + paused + " paused";
+        if (earliestMillis < Long.MAX_VALUE) {
+            return new NextTriggerInfo(armed, paused, true, hasScreenOff,
+                    "Next " + earliestAction + " at " + earliestTimeStr, subtitle);
+        } else {
+            return new NextTriggerInfo(armed, paused, false, true,
+                    "Armed for Screen Off", subtitle);
+        }
     }
 
     private static void cancelAlarmsForRuleId(Context context, AlarmManager alarmManager, String ruleId) {
@@ -103,7 +203,6 @@ public class StealthScheduler {
         try {
             alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent);
         } catch (SecurityException e) {
-            // Fallback for Android 12+ if SCHEDULE_EXACT_ALARM is not granted
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent);
         }
     }
