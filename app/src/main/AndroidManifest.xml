@@ -51,7 +51,8 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Amarok"
         android:usesCleartextTraffic="true"
-        tools:ignore="AllowBackup,MissingTvBanner">
+        tools:ignore="AllowBackup,MissingTvBanner"
+        tools:remove="android:versionCode,android:versionName">
 
         <activity
             android:name=".ui.MainActivity"

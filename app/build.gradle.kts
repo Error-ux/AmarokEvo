@@ -65,6 +65,10 @@ android {
       "\"https://api.github.com/repos/deltazefiro/Amarok-Hider/releases\""
     )
     buildConfigField("String", "FLAVOR", "\"foss\"")
+
+    ndk {
+      abiFilters += listOf("arm64-v8a")
+    }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -114,6 +118,9 @@ android {
     includeInBundle = true
   }
   packaging {
+    jniLibs {
+      useLegacyPackaging = true
+    }
     resources {
       excludes += "/META-INF/{AL2.0,LGPL2.1}"
       excludes += "META-INF/DEPENDENCIES"
@@ -177,6 +184,22 @@ dependencies {
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)
   testImplementation(libs.robolectric)
+}
+
+tasks.matching { it.name.startsWith("process") && it.name.contains("Manifest") }.configureEach {
+  doLast {
+    outputs.files.forEach { out ->
+      out.walkTopDown()
+        .filter { it.isFile && it.name == "AndroidManifest.xml" }
+        .forEach { manifestFile ->
+          val original = manifestFile.readText()
+          val cleaned = original.replace(Regex("""\s+package="is\.xyz\.mpv""""), "")
+          if (cleaned != original) {
+            manifestFile.writeText(cleaned)
+          }
+        }
+    }
+  }
 }
 
 tasks.register<Copy>("assembleFossDebug") {
