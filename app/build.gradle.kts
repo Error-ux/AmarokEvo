@@ -15,7 +15,7 @@ android {
     applicationId = "com.aistudio.amarok.vxkmpq"
     minSdk = 26
     targetSdk = 36
-    versionCode = 65
+    versionCode = 200 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
     versionName = "0.10.2-foss"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -148,4 +148,18 @@ dependencies {
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)
   testImplementation(libs.robolectric)
+}
+
+tasks.register<Copy>("assembleFossDebug") {
+  dependsOn("assembleDebug")
+  from(layout.buildDirectory.dir("outputs/apk/debug"))
+  include("*.apk")
+  into(layout.buildDirectory.dir("outputs/apk/foss/debug"))
+}
+
+tasks.register<Copy>("assembleFossRelease") {
+  dependsOn("assembleRelease")
+  from(layout.buildDirectory.dir("outputs/apk/release"))
+  include("*.apk")
+  into(layout.buildDirectory.dir("outputs/apk/foss/release"))
 }
